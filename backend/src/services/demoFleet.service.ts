@@ -28,6 +28,13 @@ import { recordLocationPing } from './tracking.service.js';
 
 /** Metres per second while responding: about 47 km/h through a city. */
 const RESPONSE_SPEED_MPS = 13;
+/**
+ * Bounds on the pace a crew drives to keep its ETA. The lower bound stops a
+ * generous estimate from parking the vehicle; the upper keeps a stale or tiny
+ * estimate from launching it across the city.
+ */
+const MIN_PACE_MPS = 4;
+const MAX_PACE_MPS = 30;
 /** A slow drift while idle, so the map is alive without vehicles racing. */
 const IDLE_SPEED_MPS = 1.5;
 /** Close enough to count as arrived. */
@@ -101,6 +108,36 @@ function toCrew(vehicle: AmbulanceDocument): DemoCrew | null {
   };
 }
 
+/** Metres left to drive: along the remaining waypoints, then on to the destination. */
+function remainingMetres(crew: DemoCrew, destination: LatLng): number {
+  let total = 0;
+  let from = crew.position;
+  for (const point of crew.path) {
+    total += haversineMetres(from, point);
+    from = point;
+  }
+  return total + haversineMetres(from, destination);
+}
+
+/**
+ * The speed that brings the vehicle in exactly when the patient's ETA says it
+ * will. The ETA comes from the routing service; a fixed speed used to make the
+ * vehicle arrive minutes early or late against the countdown on screen.
+ */
+function paceForEta(
+  crew: DemoCrew,
+  destination: LatLng,
+  etaSeconds: number | null | undefined,
+  etaUpdatedAt: Date | null | undefined,
+): number {
+  if (!etaSeconds || etaSeconds <= 0) return RESPONSE_SPEED_MPS;
+  const since = etaUpdatedAt ? (Date.now() - etaUpdatedAt.getTime()) / 1000 : 0;
+  const secondsLeft = etaSeconds - since;
+  if (secondsLeft <= 1) return MAX_PACE_MPS;
+  const pace = remainingMetres(crew, destination) / secondsLeft;
+  return Math.min(MAX_PACE_MPS, Math.max(MIN_PACE_MPS, pace));
+}
+
 /** Moves a point towards a target, returning how far short it still is. */
 function step(from: LatLng, to: LatLng, metres: number): LatLng {
   const distance = haversineMetres(from, to);
@@ -168,7 +205,7 @@ async function acceptAnyOffer(crew: DemoCrew, offers: Map<string, string>): Prom
  * Works the current case one tick further: drives towards whatever the crew is
  * heading for, and advances the case when it arrives.
  */
-async function workCase(crew: DemoCrew, metresThisTick: number): Promise<void> {
+async function workCase(crew: DemoCrew, secondsThisTick: number): Promise<void> {
   if (Date.now() < crew.waitingUntil) return;
 
   const request = await EmergencyRequest.findById(crew.requestId);
@@ -203,7 +240,10 @@ async function workCase(crew: DemoCrew, metresThisTick: number): Promise<void> {
         crew.path = [...request.route!.points];
       }
 
-      followPath(crew, metresThisTick);
+      // Drive at the pace the ETA implies, re-read every tick, so the vehicle
+      // on the map and the countdown on screen agree as the ETA is refreshed.
+      const pace = paceForEta(crew, target, request.etaSeconds, request.etaUpdatedAt);
+      followPath(crew, pace * secondsThisTick);
 
       if (haversineMetres(crew.position, target) <= ARRIVAL_RADIUS_METRES) {
         crew.path = [];
@@ -291,10 +331,8 @@ async function tickCrew(crew: DemoCrew, seconds: number, offers: Map<string, str
   try {
     if (!crew.requestId) await acceptAnyOffer(crew, offers);
 
-    const metres = (crew.requestId ? RESPONSE_SPEED_MPS : IDLE_SPEED_MPS) * seconds;
-
-    if (crew.requestId) await workCase(crew, metres);
-    else wander(crew, metres);
+    if (crew.requestId) await workCase(crew, seconds);
+    else wander(crew, IDLE_SPEED_MPS * seconds);
 
     await recordLocationPing(crew.driverId, {
       lat: crew.position.lat,
