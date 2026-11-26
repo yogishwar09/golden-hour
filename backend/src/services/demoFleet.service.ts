@@ -63,6 +63,13 @@ interface DemoCrew {
 const crews = new Map<string, DemoCrew>();
 let timer: NodeJS.Timeout | null = null;
 let ticking = false;
+/** When the previous tick started, so movement follows real elapsed time. */
+let lastTickAt = 0;
+/**
+ * Upper bound on one tick's movement. After a long stall (the free host
+ * sleeping, say) a vehicle should resume, not leap kilometres in one step.
+ */
+const MAX_TICK_SECONDS = 10;
 
 /**
  * Picks vehicles spread across the fleet rather than the first N.
@@ -145,14 +152,10 @@ function wander(crew: DemoCrew, metres: number): void {
 }
 
 /** Takes the case the dispatcher is offering this crew, if there is one. */
-async function acceptAnyOffer(crew: DemoCrew): Promise<void> {
-  const offered = await EmergencyRequest.findOne({
-    status: 'SEARCHING',
-    dispatchAttempts: { $elemMatch: { ambulance: crew.ambulanceId, outcome: 'PENDING' } },
-  }).select('_id');
-  if (!offered) return;
+async function acceptAnyOffer(crew: DemoCrew, offers: Map<string, string>): Promise<void> {
+  const requestId = offers.get(crew.ambulanceId);
+  if (!requestId) return;
 
-  const requestId = offered._id.toString();
   if (await acceptOffer(requestId, crew.driverId)) {
     crew.requestId = requestId;
     crew.path = [];
@@ -262,30 +265,70 @@ async function workCase(crew: DemoCrew, metresThisTick: number): Promise<void> {
   }
 }
 
+/**
+ * Every open offer to a demo crew, as ambulanceId -> requestId. One query per
+ * tick for the whole fleet, rather than one per vehicle.
+ */
+async function findPendingOffers(): Promise<Map<string, string>> {
+  const offers = new Map<string, string>();
+  const searching = await EmergencyRequest.find({
+    status: 'SEARCHING',
+    'dispatchAttempts.outcome': 'PENDING',
+  }).select('_id dispatchAttempts');
+
+  for (const request of searching) {
+    for (const attempt of request.dispatchAttempts) {
+      if (attempt.outcome !== 'PENDING') continue;
+      const ambulanceId = attempt.ambulance?.toString();
+      if (ambulanceId && crews.has(ambulanceId)) offers.set(ambulanceId, request._id.toString());
+    }
+  }
+  return offers;
+}
+
+/** Moves one crew by however far it could drive in `seconds`. */
+async function tickCrew(crew: DemoCrew, seconds: number, offers: Map<string, string>): Promise<void> {
+  try {
+    if (!crew.requestId) await acceptAnyOffer(crew, offers);
+
+    const metres = (crew.requestId ? RESPONSE_SPEED_MPS : IDLE_SPEED_MPS) * seconds;
+
+    if (crew.requestId) await workCase(crew, metres);
+    else wander(crew, metres);
+
+    await recordLocationPing(crew.driverId, {
+      lat: crew.position.lat,
+      lng: crew.position.lng,
+    });
+  } catch (error) {
+    logger.debug({ err: error, vehicle: crew.vehicleNumber }, 'Demo crew tick failed');
+  }
+}
+
 async function tick(): Promise<void> {
   // Ticks must not overlap: a slow database round trip would otherwise stack
   // them up and move every vehicle twice.
   if (ticking) return;
   ticking = true;
 
+  // Distance follows the real time since the last tick, not the nominal
+  // interval. Against a remote database a pass over the fleet can take several
+  // times TICK_MS, and moving a fixed distance per pass made every ambulance
+  // crawl at a fraction of its speed, with an ETA that never came down.
+  const now = Date.now();
+  const seconds = lastTickAt
+    ? Math.min((now - lastTickAt) / 1000, MAX_TICK_SECONDS)
+    : TICK_MS / 1000;
+  lastTickAt = now;
+
   try {
-    for (const crew of crews.values()) {
-      try {
-        if (!crew.requestId) await acceptAnyOffer(crew);
-
-        const metres = (crew.requestId ? RESPONSE_SPEED_MPS : IDLE_SPEED_MPS) * (TICK_MS / 1000);
-
-        if (crew.requestId) await workCase(crew, metres);
-        else wander(crew, metres);
-
-        await recordLocationPing(crew.driverId, {
-          lat: crew.position.lat,
-          lng: crew.position.lng,
-        });
-      } catch (error) {
-        logger.debug({ err: error, vehicle: crew.vehicleNumber }, 'Demo crew tick failed');
-      }
-    }
+    const offers = await findPendingOffers().catch((error: unknown) => {
+      logger.debug({ err: error }, 'Could not read pending offers');
+      return new Map<string, string>();
+    });
+    // Crews are independent, so they move together rather than one after
+    // another; the pass then takes one vehicle's round trips, not twenty-five.
+    await Promise.all([...crews.values()].map((crew) => tickCrew(crew, seconds, offers)));
   } finally {
     ticking = false;
   }
@@ -339,5 +382,6 @@ export async function startDemoFleet(): Promise<void> {
 export function stopDemoFleet(): void {
   if (timer) clearInterval(timer);
   timer = null;
+  lastTickAt = 0;
   crews.clear();
 }

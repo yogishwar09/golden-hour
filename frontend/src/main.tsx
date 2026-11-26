@@ -4,7 +4,10 @@ import { BrowserRouter } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { App } from './App';
 import { AuthProvider } from './context/AuthContext';
+import { warmUpServer } from './lib/api';
 import './index.css';
+
+warmUpServer();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element is missing from index.html');

@@ -11,7 +11,7 @@ import type { ClientToServerEvents, ServerToClientEvents } from '@sas/shared';
 
 export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
-const SOCKET_URL = import.meta.env.VITE_API_URL ?? '';
+const SOCKET_URL = (import.meta.env.VITE_API_URL ?? '').trim().replace(/\/+$/, '');
 
 let socket: AppSocket | null = null;
 let currentToken: string | null = null;
@@ -30,7 +30,9 @@ export function connectSocket(token: string): AppSocket {
     auth: { token },
     // Skips the HTTP long-polling handshake: both the dev proxy and the
     // deployment terminate WebSockets, so the upgrade dance is wasted time.
-    transports: ['websocket'],
+    // WebSocket first; polling as a fallback for mobile networks and proxies
+    // that block or drop WebSocket upgrades.
+    transports: ['websocket', 'polling'],
     reconnection: true,
     reconnectionAttempts: Infinity,
     reconnectionDelay: 800,
