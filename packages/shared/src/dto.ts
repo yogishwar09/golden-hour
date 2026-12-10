@@ -14,6 +14,7 @@ import type {
   Role,
 } from './enums.js';
 import type { LatLng } from './geo.js';
+import type { ReportedVitals } from './triage.js';
 
 export interface UserDto {
   id: string;
@@ -88,6 +89,8 @@ export interface EmergencyRequestDto {
   priority: Priority;
   emergencyType: EmergencyType;
   triageReasons: string[];
+  /** What the caller reported at the time of the SOS. Absent on older cases. */
+  vitals?: ReportedVitals;
   pickup: LatLng;
   pickupAddress?: string;
   notes?: string;

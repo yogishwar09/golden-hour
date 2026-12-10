@@ -6,7 +6,12 @@
  * (dispatch attempts, audit fields, password hashes) cannot leak by accident.
  */
 
-import { toLatLng, type EmergencyRequestDto, type TimelineEventDto } from '@sas/shared';
+import {
+  toLatLng,
+  type EmergencyRequestDto,
+  type ReportedVitals,
+  type TimelineEventDto,
+} from '@sas/shared';
 import { EmergencyRequest, type EmergencyRequestDocument } from '../models/index.js';
 import { toId } from '../utils/ids.js';
 import type { AmbulanceDocument } from '../models/Ambulance.js';
@@ -23,6 +28,17 @@ export const REQUEST_POPULATION = [
   },
   { path: 'hospital' },
 ] as const;
+
+/** Drops unset fields, so a DTO never carries `"breathing": null`. */
+function compactVitals(vitals: ReportedVitals): ReportedVitals {
+  const plain =
+    typeof (vitals as { toObject?: () => ReportedVitals }).toObject === 'function'
+      ? (vitals as unknown as { toObject: () => ReportedVitals }).toObject()
+      : vitals;
+  return Object.fromEntries(
+    Object.entries(plain).filter(([, value]) => value !== undefined && value !== null),
+  ) as ReportedVitals;
+}
 
 export function serializeRequest(doc: EmergencyRequestDocument): EmergencyRequestDto {
   const ambulance = doc.populated('ambulance')
@@ -44,6 +60,7 @@ export function serializeRequest(doc: EmergencyRequestDocument): EmergencyReques
     priority: doc.priority,
     emergencyType: doc.emergencyType,
     triageReasons: doc.triageReasons,
+    ...(doc.vitals ? { vitals: compactVitals(doc.vitals) } : {}),
     pickup: toLatLng(doc.pickup) ?? { lat: 0, lng: 0 },
     ...(doc.pickupAddress ? { pickupAddress: doc.pickupAddress } : {}),
     ...(doc.notes ? { notes: doc.notes } : {}),

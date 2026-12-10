@@ -75,7 +75,7 @@ Honest about the distance between this and a deployed service:
 | Regulatory | Patient data here is a name, a phone number and a blood group. Carrying real clinical records means encryption at rest, retention policy and an audit regime that satisfies whoever regulates you. |
 
 What is already production-shaped: the geospatial dispatch, the atomic
-assignment, the realtime layer, the audit trail, the role model, and 68 tests
+assignment, the realtime layer, the audit trail, the role model, and 74 tests
 that run the dispatcher against a real database rather than a mock.
 
 ## Contents
@@ -130,6 +130,17 @@ because a third-party service is having a bad day.
 **Accountable.** Every consequential action — who dispatched what, who
 cancelled, who changed a bed count — is written to an append-only audit log, and
 every case carries a full timeline.
+
+**Help before the ambulance arrives.** The minutes before the crew reaches
+the patient are when bystanders matter most, so the patient's screen does not
+just show a countdown. It coaches whoever is there through first aid chosen
+from the same facts triage saw: a caller who reported "not breathing" opens
+straight onto CPR, with a metronome at 110 compressions a minute that clicks
+aloud, counts compressions, prompts a rescuer swap every two minutes and keeps
+the screen awake. Severe bleeding, the recovery position and a guide for every
+emergency type follow in order of urgency, with a checklist for helping the crew
+find the door. The rules are a plain table in
+[`firstAid.ts`](packages/shared/src/firstAid.ts), like triage.
 
 ---
 
@@ -195,6 +206,13 @@ the real road route. The ambulance moves every second and the ETA ticks down
 between server updates.
 
 ![Live tracking](docs/screenshots/patient-tracking.png)
+
+### Patient — while you wait
+
+Until the crew is with the patient, the screen also carries first-aid
+guidance for that emergency, and a CPR coach when the patient is not
+breathing. A "they have stopped breathing" button switches to CPR at any point,
+without needing the server.
 
 ### Hospital — who is coming
 
@@ -327,7 +345,7 @@ compiling — which is the point.
 npm test
 ```
 
-64 tests. The integration tests deliberately do **not** mock the database — the
+74 tests. The integration tests deliberately do **not** mock the database — the
 dispatcher's correctness lives in geospatial queries and conditional updates,
 and a mock would happily return whatever the test expected while hiding a broken
 `$nearSphere`.
@@ -344,6 +362,7 @@ Among the behaviours pinned down:
 - cancelling frees whatever vehicle was holding the case
 - arriving at hospital decrements exactly one bed
 - service statistics carry no identifying detail
+- not breathing puts CPR first, ahead of every other first-aid guide
 
 ---
 

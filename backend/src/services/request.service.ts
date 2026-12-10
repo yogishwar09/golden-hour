@@ -101,6 +101,7 @@ export async function createEmergencyRequest(
     priority: assessment.priority,
     emergencyType: input.emergencyType,
     triageReasons: assessment.reasons,
+    vitals: input.vitals,
     requiredAmbulanceType: assessment.minimumAmbulanceType,
     pickup: { type: 'Point', coordinates: [input.pickup.lng, input.pickup.lat] },
     pickupAddress: input.pickupAddress,

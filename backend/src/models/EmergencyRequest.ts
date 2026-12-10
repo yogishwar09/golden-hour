@@ -10,6 +10,7 @@ import {
   type EmergencyType,
   type Priority,
   type RequestStatus,
+  type ReportedVitals,
   type RouteDto,
 } from '@sas/shared';
 
@@ -38,6 +39,8 @@ export interface EmergencyRequestAttrs {
   priority: Priority;
   emergencyType: EmergencyType;
   triageReasons: string[];
+  /** The caller's report, kept so pre-arrival guidance matches what triage saw. */
+  vitals?: ReportedVitals;
   requiredAmbulanceType: AmbulanceType;
   pickup: { type: 'Point'; coordinates: [number, number] };
   pickupAddress?: string;
@@ -120,6 +123,19 @@ const emergencyRequestSchema = new Schema<EmergencyRequestAttrs, EmergencyReques
     priority: { type: String, enum: PRIORITIES, default: 'P3', index: true },
     emergencyType: { type: String, enum: EMERGENCY_TYPES, default: 'OTHER' },
     triageReasons: { type: [String], default: [] },
+    vitals: {
+      type: new Schema<ReportedVitals>(
+        {
+          conscious: Boolean,
+          breathing: Boolean,
+          bleedingSeverely: Boolean,
+          victimCount: Number,
+          patientAgeYears: Number,
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     requiredAmbulanceType: { type: String, enum: AMBULANCE_TYPES, default: 'BLS' },
     pickup: {
       type: { type: String, enum: ['Point'], required: true, default: 'Point' },
