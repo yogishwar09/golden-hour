@@ -75,7 +75,7 @@ Honest about the distance between this and a deployed service:
 | Regulatory | Patient data here is a name, a phone number and a blood group. Carrying real clinical records means encryption at rest, retention policy and an audit regime that satisfies whoever regulates you. |
 
 What is already production-shaped: the geospatial dispatch, the atomic
-assignment, the realtime layer, the audit trail, the role model, and 74 tests
+assignment, the realtime layer, the audit trail, the role model, and 86 tests
 that run the dispatcher against a real database rather than a mock.
 
 ## Contents
@@ -141,6 +141,14 @@ the screen awake. Severe bleeding, the recovery position and a guide for every
 emergency type follow in order of urgency, with a checklist for helping the crew
 find the door. The rules are a plain table in
 [`firstAid.ts`](packages/shared/src/firstAid.ts), like triage.
+
+**Family can follow along.** One tap shares a live tracking link through the
+phone's share sheet. Anyone holding it sees the ambulance approach, the ETA and
+the destination hospital, without an account. Because a URL gets forwarded, the
+link shows the journey and nothing else: no name, phone number, blood group,
+notes or crew identities. It stops showing positions when the case closes and
+stops working two hours later. See
+[`share.service.ts`](backend/src/services/share.service.ts).
 
 ---
 
@@ -213,6 +221,11 @@ Until the crew is with the patient, the screen also carries first-aid
 guidance for that emergency, and a CPR coach when the patient is not
 breathing. A "they have stopped breathing" button switches to CPR at any point,
 without needing the server.
+
+### Family — follow along
+
+`/track/<token>` needs no account. It polls every four seconds, puts the map
+straight under the ETA on a phone, and shows only the journey.
 
 ### Hospital — who is coming
 
@@ -345,7 +358,7 @@ compiling — which is the point.
 npm test
 ```
 
-74 tests. The integration tests deliberately do **not** mock the database — the
+86 tests. The integration tests deliberately do **not** mock the database — the
 dispatcher's correctness lives in geospatial queries and conditional updates,
 and a mock would happily return whatever the test expected while hiding a broken
 `$nearSphere`.
@@ -362,6 +375,9 @@ Among the behaviours pinned down:
 - cancelling frees whatever vehicle was holding the case
 - arriving at hospital decrements exactly one bed
 - service statistics carry no identifying detail
+- a tracking link reveals no name, phone, blood group, notes or crew identity
+- a tracking link stops showing positions when the case closes, then expires
+- only the caller can create a link, and pressing share twice gives the same one
 - not breathing puts CPR first, ahead of every other first-aid guide
 
 ---
@@ -377,6 +393,8 @@ All endpoints are under `/api`. Authenticated routes take `Authorization: Bearer
 | `POST` | `/emergency` | patient | **Raise an SOS** |
 | `GET` | `/emergency/active` · `/mine` · `/:id` | patient | Cases |
 | `POST` | `/emergency/:id/cancel` · `/rate` | caller | Cancel, rate |
+| `POST` | `/emergency/:id/share` | caller | Create (or reuse) the family tracking link |
+| `GET` | `/track/:token` | — | **Public** journey view for a link holder |
 | `GET` | `/driver/shift` | crew | Vehicle and live case |
 | `POST` | `/driver/duty` · `/offer` · `/status` · `/location` | crew | Work a case |
 | `GET` | `/ambulances/nearby` · `/hospitals/nearby` | any | Proximity |

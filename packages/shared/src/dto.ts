@@ -117,6 +117,40 @@ export interface EmergencyRequestDto {
   updatedAt: string;
 }
 
+/**
+ * What a family member sees through a shared tracking link.
+ *
+ * Built for someone who is not signed in and was handed a URL, possibly
+ * forwarded further than intended. So it carries where the ambulance is and
+ * when it will arrive, and nothing clinical or personal: no name, no phone
+ * number, no blood group, no triage notes, no crew names.
+ */
+export interface PublicTrackingDto {
+  code: string;
+  status: RequestStatus;
+  /** False once the case has closed; positions are then withheld. */
+  live: boolean;
+  pickup: LatLng | null;
+  ambulance: {
+    vehicleNumber: string;
+    type: AmbulanceType;
+    status: AmbulanceStatus;
+    location: LatLng | null;
+    heading: number;
+    speedMps: number;
+  } | null;
+  hospital: { name: string; address: string; phone: string; location: LatLng } | null;
+  route: RouteDto | null;
+  etaSeconds: number | null;
+  timeline: Array<{ status: RequestStatus; at: string }>;
+  updatedAt: string;
+}
+
+/** Returned to the patient when they create (or re-read) their share link. */
+export interface ShareLinkDto {
+  token: string;
+}
+
 export interface DispatchOfferDto {
   requestId: string;
   code: string;

@@ -43,6 +43,7 @@ import { useSocketEvent } from '../hooks/useSocketEvent';
 import { useGeolocation } from '../hooks/useGeolocation';
 import { useCountdown } from '../hooks/useCountdown';
 import { FirstAidPanel } from '../components/FirstAidPanel';
+import { ShareTrackingButton } from '../components/ShareTrackingButton';
 import { MapView } from '../components/MapView';
 import { StatusTimeline } from '../components/StatusTimeline';
 import {
@@ -1015,7 +1016,8 @@ function LiveCase({ caseData, onCancel }: { caseData: EmergencyRequestDto; onCan
             </div>
           )}
 
-          <div className="border-t border-ink-700 px-5 py-4">
+          <div className="space-y-2 border-t border-ink-700 px-5 py-4">
+            <ShareTrackingButton requestId={caseData.id} code={caseData.code} />
             <button
               type="button"
               onClick={onCancel}

@@ -203,10 +203,16 @@ export function MapView({
               <div className="min-w-[180px]">
                 <p className="text-sm font-semibold text-ink-100">{hospital.name}</p>
                 <p className="mt-0.5 text-xs text-ink-300">{hospital.address}</p>
-                <p className="mt-2 text-xs text-ink-200">
-                  <span className="font-semibold text-emerald-300">{hospital.beds.available}</span>{' '}
-                  of {hospital.beds.total} beds free
-                </p>
+                {/* A hospital with no known bed count (the public tracking
+                    page) gets no bed line rather than "0 of 0". */}
+                {hospital.beds.total > 0 && (
+                  <p className="mt-2 text-xs text-ink-200">
+                    <span className="font-semibold text-emerald-300">
+                      {hospital.beds.available}
+                    </span>{' '}
+                    of {hospital.beds.total} beds free
+                  </p>
+                )}
               </div>
             </Popup>
           </Marker>

@@ -1,6 +1,11 @@
 import type { Request, Response } from 'express';
 import { Types } from 'mongoose';
-import type { CreateEmergencyInput, EmergencyRequestDto, Paginated } from '@sas/shared';
+import type {
+  CreateEmergencyInput,
+  EmergencyRequestDto,
+  Paginated,
+  ShareLinkDto,
+} from '@sas/shared';
 import { EmergencyRequest } from '../models/index.js';
 import { ApiError } from '../utils/errors.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -11,6 +16,7 @@ import {
   rateRequest,
 } from '../services/request.service.js';
 import { REQUEST_POPULATION, serializeRequest } from '../services/serialize.js';
+import { getOrCreateShareToken, getPublicTracking } from '../services/share.service.js';
 
 export const createRequest = asyncHandler(async (req: Request, res: Response) => {
   if (!req.user) throw ApiError.unauthorized();
@@ -105,4 +111,27 @@ export const rate = asyncHandler(async (req: Request, res: Response) => {
     ...(comment ? { comment } : {}),
   });
   res.json({ request: dto });
+});
+
+/** The caller's family tracking link for an open case, created on first use. */
+export const share = asyncHandler(async (req: Request, res: Response) => {
+  if (!req.user) throw ApiError.unauthorized();
+  const token = await getOrCreateShareToken({
+    requestId: req.params.id ?? '',
+    actorId: req.user._id.toString(),
+    actorRole: req.user.role,
+    ip: req.ip,
+  });
+  const body: ShareLinkDto = { token };
+  res.json(body);
+});
+
+/** Unauthenticated: the link holder's view of the journey. */
+export const publicTracking = asyncHandler(async (req: Request, res: Response) => {
+  const dto = await getPublicTracking(req.params.token ?? '');
+  // Live positions must never be served from a cache, and a link pasted into
+  // a public page should not end up in a search index.
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex, nofollow');
+  res.json(dto);
 });

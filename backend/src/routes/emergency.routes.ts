@@ -15,6 +15,7 @@ import {
   getRequest,
   listMyRequests,
   rate,
+  share,
 } from '../controllers/emergency.controller.js';
 
 export const emergencyRoutes = Router();
@@ -36,3 +37,6 @@ emergencyRoutes.get('/active', getActiveRequest);
 emergencyRoutes.get('/:id', getRequest);
 emergencyRoutes.post('/:id/cancel', validate(cancelEmergencySchema), cancel);
 emergencyRoutes.post('/:id/rate', validate(rateEmergencySchema), rate);
+// A read-only link the caller can send to family. Callers only: a crew or a
+// hospital has its own view of the case and no reason to mint public links.
+emergencyRoutes.post('/:id/share', requireRole('patient', 'admin'), share);

@@ -69,6 +69,11 @@ export interface EmergencyRequestAttrs {
   cancellationReason?: string;
   cancelledBy?: Types.ObjectId | null;
   rating?: { stars: number; comment?: string } | null;
+  /**
+   * Unguessable token behind the patient's family tracking link. Created only
+   * when the patient asks for a link, never returned in an ordinary case DTO.
+   */
+  shareToken?: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -169,6 +174,7 @@ const emergencyRequestSchema = new Schema<EmergencyRequestAttrs, EmergencyReques
       type: new Schema({ stars: Number, comment: String }, { _id: false }),
       default: null,
     },
+    shareToken: { type: String, default: undefined },
   },
   { timestamps: true },
 );
@@ -177,6 +183,12 @@ emergencyRequestSchema.index({ pickup: '2dsphere' });
 // The control room lists live cases newest-first; the patient lists their own.
 emergencyRequestSchema.index({ status: 1, createdAt: -1 });
 emergencyRequestSchema.index({ patient: 1, createdAt: -1 });
+// Looked up on every poll of a shared link. Partial, so the many cases that
+// never had a link do not all collide on a missing value.
+emergencyRequestSchema.index(
+  { shareToken: 1 },
+  { unique: true, partialFilterExpression: { shareToken: { $type: 'string' } } },
+);
 
 export const EmergencyRequest = model<EmergencyRequestAttrs, EmergencyRequestModel>(
   'EmergencyRequest',

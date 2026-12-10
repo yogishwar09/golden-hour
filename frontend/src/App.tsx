@@ -23,6 +23,7 @@ import { HospitalBoard } from './pages/HospitalBoard';
 import { History } from './pages/History';
 import { Profile } from './pages/Profile';
 import { NotFound } from './pages/NotFound';
+import { TrackShared } from './pages/TrackShared';
 
 function RequireAuth({ children, roles }: { children: ReactNode; roles?: Role[] }) {
   const { user, initialising } = useAuth();
@@ -75,6 +76,9 @@ export function App() {
           </RedirectIfSignedIn>
         }
       />
+
+      {/* Public: the token in the link is the credential. Works signed in or not. */}
+      <Route path="/track/:token" element={<TrackShared />} />
 
       <Route
         element={
